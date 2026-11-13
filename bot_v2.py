@@ -17,7 +17,7 @@ Uso:
 1. Instalar las dependencias necesarias:
    pip install requests faker 
 2. Ejecutar el script:
-   python bot.py   
+   python bot_v2.py   
 
 '''
 
