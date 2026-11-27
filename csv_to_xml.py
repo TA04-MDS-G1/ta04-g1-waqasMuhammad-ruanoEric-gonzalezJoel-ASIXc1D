@@ -505,7 +505,7 @@ def _convertir(ruta_in, ruta_tmp, enc, delim, avisos):
                                 pos = len(etiquetas) + 1
                                 etiquetas.append(limpiar_etiqueta(f"campo_{pos}", usadas, pos))
 
-                    registro = ET.Element("incidencia")
+                    registro = ET.Element("incidencia", {"id": str(registros + 1)})
                     for etiqueta, valor in zip(etiquetas, fila):
                         ET.SubElement(registro, etiqueta).text = limpiar_valor(valor, st)
                     ET.indent(registro, space="  ", level=1)
