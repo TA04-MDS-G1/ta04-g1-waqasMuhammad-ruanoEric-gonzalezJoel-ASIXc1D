@@ -197,7 +197,9 @@ def _a_registre(elem, num):
     for fill in elem:
         if isinstance(fill.tag, str):
             trobats[fill.tag] = (fill.text or "").strip()
-    r = {"num": num}
+    id_xml = (elem.attrib.get("id") or "").strip()
+    reg_id = int(id_xml) if id_xml.isdigit() else (id_xml or num)
+    r = {"id": reg_id, "num": num}
     absents = []
     for clau, tag in CAMPS.items():
         if tag in trobats:
