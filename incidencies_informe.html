@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Dashboard d'incidències</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root {
+    --bg: #080e1b;
+    --panel: #111b2e;
+    --panel2: #16233a;
+    --border: #263650;
+    --text: #edf3ff;
+    --muted: #91a2bd;
+    --cyan: #38bdf8;
+    --blue: #6366f1;
+    --green: #22c55e;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background:
+        radial-gradient(ellipse at 10% 0%, #172b4b 0%, transparent 35%),
+        var(--bg);
+    color: var(--text);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 1500px;
+    margin: auto;
+    padding: 35px 32px 60px;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 35px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo {
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    font-size: 27px;
+    background: linear-gradient(135deg,#2563eb,#06b6d4);
+    box-shadow: 0 8px 30px #2563eb55;
+}
+
+h1 {
+    font-size: clamp(23px,3vw,34px);
+    letter-spacing: -1px;
+}
+
+.subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 6px;
+}
+
+.header-info {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
+    line-height: 1.8;
+}
+
+.section-title {
+    font-size: 17px;
+    margin: 35px 0 17px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.section-title:before {
+    content: "";
+    width: 4px;
+    height: 21px;
+    border-radius: 5px;
+    background: var(--cyan);
+}
+
+.kpis {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 16px;
+}
+
+.card {
+    background: linear-gradient(145deg,var(--panel2),var(--panel));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 23px;
+    box-shadow: 0 10px 30px #00000018;
+    transition: transform .2s,border-color .2s;
+    min-width: 0;
+}
+
+.card:hover {
+    transform: translateY(-3px);
+    border-color: #4772a8;
+}
+
+.kpi-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+}
+
+.kpi-value {
+    font-size: 34px;
+    font-weight: 750;
+    margin: 13px 0 5px;
+    letter-spacing: -1px;
+}
+
+.kpi-note {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.cyan {color:var(--cyan)}
+.green {color:var(--green)}
+.red {color:var(--red)}
+.yellow {color:var(--yellow)}
+.purple {color:var(--purple)}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 17px;
+}
+
+.chart-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 23px;
+    min-width: 0;
+    min-height: 350px;
+}
+
+.chart-card h3 {
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+
+.chart-card p {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 20px;
+}
+
+.chart-container {
+    height: 265px;
+    position: relative;
+}
+
+.full {
+    grid-column: 1/-1;
+}
+
+.footer {
+    border-top: 1px solid var(--border);
+    margin-top: 45px;
+    padding-top: 22px;
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media(max-width:900px) {
+    .kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid {grid-template-columns:1fr}
+    .full {grid-column:auto}
+}
+
+@media(max-width:500px) {
+    .container {padding:22px 14px}
+    .kpis {grid-template-columns:1fr 1fr;gap:9px}
+    .card {padding:15px}
+    .kpi-value {font-size:26px}
+    .chart-card {padding:15px}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+    <div class="brand">
+        <div class="logo">◈</div>
+        <div>
+            <h1>Analytics Dashboard</h1>
+            <div class="subtitle">TA04 · Sistema de gestió d'incidències</div>
+        </div>
+    </div>
+
+    <div class="header-info">
+        <div>FITXER: <strong>incidencies.xml</strong></div>
+        <div>GENERAT: 27/11/2026 · 10:21</div>
+        <div>INFORME ESTADÍSTIC · VERSIÓ 2.0</div>
+    </div>
+</header>
+
+<h2 class="section-title">Visió general</h2>
+
+<div class="kpis">
+    <div class="card">
+        <div class="kpi-label">Incidències llegides</div>
+        <div class="kpi-value cyan" id="total">0</div>
+        <div class="kpi-note">Registres totals del XML</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Incidències vàlides</div>
+        <div class="kpi-value green" id="valids">0</div>
+        <div class="kpi-note">Registres que superen el filtratge</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Incidències descartades</div>
+        <div class="kpi-value red" id="descartats">0</div>
+        <div class="kpi-note">Registres eliminats de l'anàlisi</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Qualitat de les dades</div>
+        <div class="kpi-value cyan" id="qualitat">0%</div>
+        <div class="kpi-note">Percentatge de registres vàlids</div>
+    </div>
+</div>
+
+<h2 class="section-title">Distribució de les incidències</h2>
+
+<div class="grid">
+
+    <div class="chart-card">
+        <h3>Nivell d'urgència</h3>
+        <p>Distribució segons la prioritat de cada incidència</p>
+        <div class="chart-container"><canvas id="urgencia"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Impacte de les incidències</h3>
+        <p>Persones o àrees afectades</p>
+        <div class="chart-container"><canvas id="impacte"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Categoria dels equips</h3>
+        <p>Tipologia dels problemes reportats</p>
+        <div class="chart-container"><canvas id="categoria"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Sistemes operatius</h3>
+        <p>Distribució dels equips afectats</p>
+        <div class="chart-container"><canvas id="sistemes"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Evolució temporal</h2>
+
+<div class="grid">
+    <div class="chart-card full">
+        <h3>Evolució mensual</h3>
+        <p>Nombre d'incidències segons la data en què es van produir</p>
+        <div class="chart-container"><canvas id="mesos"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Incidències per dia de la setmana</h3>
+        <p>Identificació dels dies amb més activitat</p>
+        <div class="chart-container"><canvas id="setmana"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Top ubicacions</h3>
+        <p>Espais amb més incidències registrades</p>
+        <div class="chart-container"><canvas id="ubicacions"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Anàlisi de persones i coherència</h2>
+
+<div class="grid">
+    <div class="chart-card">
+        <h3>Usuaris amb més incidències</h3>
+        <p>Rànquing de notificacions enviades</p>
+        <div class="chart-container"><canvas id="usuaris"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Urgència per categoria</h3>
+        <p>Anàlisi creuada de la tipologia i la prioritat</p>
+        <div class="chart-container"><canvas id="creuada"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Qualitat i validació de les dades</h2>
+
+<div class="grid">
+    <div class="chart-card">
+        <h3>Completitud dels camps</h3>
+        <p>Percentatge de registres que contenen cada camp</p>
+        <div class="chart-container"><canvas id="camps"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Motius de descart</h3>
+        <p>Errors detectats durant la validació</p>
+        <div class="chart-container"><canvas id="motius"></canvas></div>
+    </div>
+</div>
+
+<footer class="footer">
+    <span>◈ Analytics Dashboard · TA04</span>
+    <span>Generat automàticament per analisi.py</span>
+</footer>
+
+</div>
+
+<script>
+const D = {"resum": {"total": 6100, "valids": 5938, "descartats": 162, "qualitat": 97.3, "usuaris": 5830, "urgencies_crit": 913}, "urgencia": {"labels": ["Crítica", "Alta", "Media", "Baja"], "values": [913, 1846, 1751, 1428]}, "impacte": {"labels": ["Afecta a todo el centro", "Afecta a toda la clase", "Me afecta solo a mi"], "values": [1996, 1976, 1966]}, "categoria": {"labels": ["(sense categoria)", "Red e Internet", "Impresora", "Informático (pc + periféricos)", "Audiovisual (proyector, pantalla...)"], "values": [1962, 1214, 1179, 801, 782]}, "sistemes": {"labels": ["Windows", "Mac", "Otros", "Linux", "(no indicat)"], "values": [2708, 1119, 1067, 1043, 1]}, "mesos": {"labels": ["Gen 2026", "Feb 2026", "Mar 2026", "Abr 2026", "Mai 2026", "Jun 2026", "Jul 2026", "Ago 2026", "Set 2026", "Oct 2026", "Nov 2026"], "values": [527, 502, 545, 539, 568, 505, 528, 572, 696, 784, 172]}, "setmana": {"labels": ["Dilluns", "Dimarts", "Dimecres", "Dijous", "Divendres", "Dissabte", "Diumenge"], "values": [818, 893, 820, 860, 836, 824, 887]}, "ubicacions": {"labels": ["Administración", "Informática", "Logística", "Marketing", "Contabilidad", "Comercial", "Recursos Humanos", "Sala B12", "Aula 3", "Taller"], "values": [342, 341, 321, 310, 308, 305, 304, 50, 48, 47]}, "usuaris": {"labels": ["Mr. Bean", "Kratos", "Batman", "Siri", "Darth Vader", "Paco Pepe", "Chuck Norris", "El Fary", "Shrek", "Susana Oria"], "values": [11, 7, 7, 6, 6, 6, 5, 5, 5, 5]}, "creuada": {"labels": ["Red e Internet", "Impresora", "Informático (pc + periféricos)", "Audiovisual (proyector, pantalla...)", "(sense categoria)"], "series": [{"label": "Crítica", "values": [188, 159, 195, 202, 169]}, {"label": "Alta", "values": [654, 199, 213, 203, 577]}, {"label": "Media", "values": [180, 180, 188, 172, 1031]}, {"label": "Baja", "values": [192, 641, 205, 205, 185]}]}, "motius": {"labels": ["Correu electrònic invàlid", "Data massa antiga (\u003e 365 dies)", "Categoria no vàlida (text arbitrari)", "Data futura (posterior a l'enviament)", "Descripció massa curta (\u003c 5 caràcters)", "Sistema operatiu no vàlid"], "values": [159, 107, 40, 8, 3, 1]}, "camps": {"labels": ["Marca_de_temps", "Nombre_completo", "Correo_electronico_de_contacto", "Nivel_de_urgencia", "Impacto", "Fecha", "Ubicacion_Aula_Departamento", "Descripcion_del_problema", "Identificador_del_equipo_afectado", "Sistema_operativo_o_modelo", "Categoria_del_equipo"], "values": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 99.9, 67.8]}};
+
+document.getElementById("total").textContent =
+    D.resum.total.toLocaleString("ca-ES");
+
+document.getElementById("valids").textContent =
+    D.resum.valids.toLocaleString("ca-ES");
+
+document.getElementById("descartats").textContent =
+    D.resum.descartats.toLocaleString("ca-ES");
+
+document.getElementById("qualitat").textContent =
+    D.resum.qualitat.toLocaleString("ca-ES") + "%";
+
+Chart.defaults.color = "#91a2bd";
+Chart.defaults.font.family = "Segoe UI, Arial";
+Chart.defaults.font.size = 11;
+
+const paleta = [
+    "#38bdf8","#6366f1","#22c55e","#fbbf24",
+    "#f87171","#c084fc","#2dd4bf","#fb923c"
+];
+
+const baseOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: {
+            labels: {usePointStyle:true, padding:18}
+        },
+        tooltip: {
+            backgroundColor:"#080e1b",
+            borderColor:"#263650",
+            borderWidth:1,
+            padding:12
+        }
+    }
+};
+
+function crear(id, type, labels, values, options={}) {
+    const ctx = document.getElementById(id);
+    if (!ctx) return;
+
+    new Chart(ctx, {
+        type,
+        data: {
+            labels,
+            datasets: [{
+                data: values,
+                backgroundColor: paleta,
+                borderColor: paleta,
+                borderWidth: 1,
+                borderRadius: type === "bar" ? 5 : 0,
+                hoverOffset: 7,
+                tension: .35,
+                fill: type === "line",
+                pointRadius: 4
+            }]
+        },
+        options: {
+            ...baseOptions,
+            ...options,
+            plugins: {
+                ...baseOptions.plugins,
+                ...(options.plugins || {})
+            }
+        }
+    });
+}
+
+crear("urgencia","doughnut",
+    D.urgencia.labels,D.urgencia.values,{
+    cutout:"68%"
+});
+
+crear("impacte","doughnut",
+    D.impacte.labels,D.impacte.values,{
+    cutout:"68%"
+});
+
+crear("categoria","bar",
+    D.categoria.labels,D.categoria.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("sistemes","doughnut",
+    D.sistemes.labels,D.sistemes.values,{
+    cutout:"68%"
+});
+
+crear("mesos","line",
+    D.mesos.labels,D.mesos.values,{
+    plugins:{legend:{display:false}},
+    scales:{
+        y:{beginAtZero:true,grid:{color:"#263650"}},
+        x:{grid:{display:false}}
+    }
+});
+
+crear("setmana","bar",
+    D.setmana.labels,D.setmana.values,{
+    plugins:{legend:{display:false}},
+    scales:{y:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("ubicacions","bar",
+    D.ubicacions.labels,D.ubicacions.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("usuaris","bar",
+    D.usuaris.labels,D.usuaris.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+// Gràfic apilat: urgència segons categoria.
+new Chart(document.getElementById("creuada"), {
+    type:"bar",
+    data:{
+        labels:D.creuada.labels,
+        datasets:D.creuada.series.map((s,i)=>({
+            label:s.label,
+            data:s.values,
+            backgroundColor:paleta[i],
+            borderRadius:3
+        }))
+    },
+    options:{
+        ...baseOptions,
+        responsive:true,
+        maintainAspectRatio:false,
+        scales:{
+            x:{stacked:true,grid:{display:false}},
+            y:{stacked:true,beginAtZero:true,grid:{color:"#263650"}}
+        }
+    }
+});
+
+crear("camps","bar",
+    D.camps.labels,D.camps.values,{
+    indexAxis:"y",
+    plugins:{
+        legend:{display:false},
+        tooltip:{
+            callbacks:{
+                label:c=>c.raw.toLocaleString("ca-ES")+"%"
+            }
+        }
+    },
+    scales:{
+        x:{beginAtZero:true,max:100,grid:{color:"#263650"}}
+    }
+});
+
+crear("motius","bar",
+    D.motius.labels,D.motius.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+</script>
+</body>
+</html>

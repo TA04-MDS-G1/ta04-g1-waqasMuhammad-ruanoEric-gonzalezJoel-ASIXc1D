@@ -46,6 +46,8 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
+import json
+import webbrowser
 
 VERSIO = "2.0"
 
@@ -944,6 +946,7 @@ def parseja_args(argv):
     ap.add_argument("--ascii", action="store_true", help="sense caràcters Unicode")
     ap.add_argument("--debug", action="store_true", help="mostra el traceback complet si hi ha error")
     ap.add_argument("--versio", action="version", version=f"analisi.py {VERSIO}")
+    ap.add_argument("--no-web", action="store_true", help="no genera ni obre el dashboard web")
     return ap.parse_args(argv)
 
 
@@ -954,6 +957,691 @@ def _err(msg, color_err):
         pass
     etiqueta = "\033[1;91m[ERROR]\033[0m" if color_err else "[ERROR]"
     print(f"{etiqueta} {msg}", file=sys.stderr)
+
+
+def genera_informe_web(valids, descartats, info, S, top=10, anonim=False):
+    """
+    Genera un dashboard HTML interactiu i professional.
+    No modifica ni substitueix cap sortida de terminal.
+    """
+    import html
+
+    # --------------------------------------------------------------
+    # Preparació de dades
+    # --------------------------------------------------------------
+    total = info["total"]
+
+    def serie(counter, labels):
+        return [counter.get(k, 0) for k in labels]
+
+    urgencies = URGENCIES
+    impactes = IMPACTES
+
+    categories = [k for k, v in S["categoria"].most_common()]
+    sistemes = [k for k, v in S["so"].most_common()]
+
+    mesos = sorted(S["mes"])
+    dies = [DIES_SETMANA[i] for i in range(7)]
+
+    ubicacions = S["ubicacio"].most_common(top)
+    usuaris = S["usuaris"].most_common(top)
+
+    if anonim:
+        usuaris = [(emmascara_nom(k), v) for k, v in usuaris]
+
+    motius = info["motius"].most_common()
+    camps = sorted(info["completitud"].items(),
+                   key=lambda x: x[1], reverse=True)
+
+    creuada_labels = [
+        c for c in CATEGORIES + [SENSE_CATEGORIA]
+        if sum(S["creuada"][c].values())
+    ]
+
+    dades = {
+        "resum": {
+            "total": total,
+            "valids": len(valids),
+            "descartats": len(descartats),
+            "qualitat": round(100 * len(valids) / total, 1) if total else 0,
+            "usuaris": S["usuaris_unics"],
+            "urgencies_crit": S["urgencia"].get("Crítica", 0)
+        },
+
+        "urgencia": {
+            "labels": urgencies,
+            "values": serie(S["urgencia"], urgencies)
+        },
+
+        "impacte": {
+            "labels": impactes,
+            "values": serie(S["impacte"], impactes)
+        },
+
+        "categoria": {
+            "labels": categories,
+            "values": serie(S["categoria"], categories)
+        },
+
+        "sistemes": {
+            "labels": sistemes,
+            "values": serie(S["so"], sistemes)
+        },
+
+        "mesos": {
+            "labels": [
+                f"{MESOS[int(m[5:7])-1].capitalize()} {m[:4]}"
+                for m in mesos
+            ],
+            "values": [S["mes"][m] for m in mesos]
+        },
+
+        "setmana": {
+            "labels": dies,
+            "values": serie(S["dia_setmana"], range(7))
+        },
+
+        "ubicacions": {
+            "labels": [k for k, v in ubicacions],
+            "values": [v for k, v in ubicacions]
+        },
+
+        "usuaris": {
+            "labels": [k for k, v in usuaris],
+            "values": [v for k, v in usuaris]
+        },
+
+        "creuada": {
+            "labels": creuada_labels,
+            "series": [
+                {
+                    "label": u,
+                    "values": [
+                        S["creuada"][c].get(u, 0)
+                        for c in creuada_labels
+                    ]
+                }
+                for u in urgencies
+            ]
+        },
+
+        "motius": {
+            "labels": [k for k, v in motius],
+            "values": [v for k, v in motius]
+        },
+
+        "camps": {
+            "labels": [CAMPS[k] for k, v in camps],
+            "values": [
+                round(100 * v / total, 1) if total else 0
+                for k, v in camps
+            ]
+        }
+    }
+
+    # Evita que les dades del XML puguin injectar HTML o JavaScript.
+    dades_json = json.dumps(
+        dades, ensure_ascii=False
+    ).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+    nom_fitxer = html.escape(os.path.basename(info["ruta"]))
+    data_generacio = datetime.now().strftime("%d/%m/%Y · %H:%M")
+
+    # El dashboard es desa al costat del XML original.
+    base = os.path.splitext(info["ruta"])[0]
+    ruta_html = base + "_informe.html"
+
+    plantilla = r"""<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Dashboard d'incidències</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root {
+    --bg: #080e1b;
+    --panel: #111b2e;
+    --panel2: #16233a;
+    --border: #263650;
+    --text: #edf3ff;
+    --muted: #91a2bd;
+    --cyan: #38bdf8;
+    --blue: #6366f1;
+    --green: #22c55e;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    background:
+        radial-gradient(ellipse at 10% 0%, #172b4b 0%, transparent 35%),
+        var(--bg);
+    color: var(--text);
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+    min-height: 100vh;
+}
+
+.container {
+    max-width: 1500px;
+    margin: auto;
+    padding: 35px 32px 60px;
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
+    margin-bottom: 35px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.logo {
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    font-size: 27px;
+    background: linear-gradient(135deg,#2563eb,#06b6d4);
+    box-shadow: 0 8px 30px #2563eb55;
+}
+
+h1 {
+    font-size: clamp(23px,3vw,34px);
+    letter-spacing: -1px;
+}
+
+.subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 6px;
+}
+
+.header-info {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
+    line-height: 1.8;
+}
+
+.section-title {
+    font-size: 17px;
+    margin: 35px 0 17px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.section-title:before {
+    content: "";
+    width: 4px;
+    height: 21px;
+    border-radius: 5px;
+    background: var(--cyan);
+}
+
+.kpis {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 16px;
+}
+
+.card {
+    background: linear-gradient(145deg,var(--panel2),var(--panel));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 23px;
+    box-shadow: 0 10px 30px #00000018;
+    transition: transform .2s,border-color .2s;
+    min-width: 0;
+}
+
+.card:hover {
+    transform: translateY(-3px);
+    border-color: #4772a8;
+}
+
+.kpi-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+}
+
+.kpi-value {
+    font-size: 34px;
+    font-weight: 750;
+    margin: 13px 0 5px;
+    letter-spacing: -1px;
+}
+
+.kpi-note {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.cyan {color:var(--cyan)}
+.green {color:var(--green)}
+.red {color:var(--red)}
+.yellow {color:var(--yellow)}
+.purple {color:var(--purple)}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 17px;
+}
+
+.chart-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 23px;
+    min-width: 0;
+    min-height: 350px;
+}
+
+.chart-card h3 {
+    font-size: 14px;
+    margin-bottom: 8px;
+}
+
+.chart-card p {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 20px;
+}
+
+.chart-container {
+    height: 265px;
+    position: relative;
+}
+
+.full {
+    grid-column: 1/-1;
+}
+
+.footer {
+    border-top: 1px solid var(--border);
+    margin-top: 45px;
+    padding-top: 22px;
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+@media(max-width:900px) {
+    .kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid {grid-template-columns:1fr}
+    .full {grid-column:auto}
+}
+
+@media(max-width:500px) {
+    .container {padding:22px 14px}
+    .kpis {grid-template-columns:1fr 1fr;gap:9px}
+    .card {padding:15px}
+    .kpi-value {font-size:26px}
+    .chart-card {padding:15px}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+    <div class="brand">
+        <div class="logo">◈</div>
+        <div>
+            <h1>Analytics Dashboard</h1>
+            <div class="subtitle">TA04 · Sistema de gestió d'incidències</div>
+        </div>
+    </div>
+
+    <div class="header-info">
+        <div>FITXER: <strong>__FITXER__</strong></div>
+        <div>GENERAT: __DATA__</div>
+        <div>INFORME ESTADÍSTIC · VERSIÓ 2.0</div>
+    </div>
+</header>
+
+<h2 class="section-title">Visió general</h2>
+
+<div class="kpis">
+    <div class="card">
+        <div class="kpi-label">Incidències llegides</div>
+        <div class="kpi-value cyan" id="total">0</div>
+        <div class="kpi-note">Registres totals del XML</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Incidències vàlides</div>
+        <div class="kpi-value green" id="valids">0</div>
+        <div class="kpi-note">Registres que superen el filtratge</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Incidències descartades</div>
+        <div class="kpi-value red" id="descartats">0</div>
+        <div class="kpi-note">Registres eliminats de l'anàlisi</div>
+    </div>
+
+    <div class="card">
+        <div class="kpi-label">Qualitat de les dades</div>
+        <div class="kpi-value cyan" id="qualitat">0%</div>
+        <div class="kpi-note">Percentatge de registres vàlids</div>
+    </div>
+</div>
+
+<h2 class="section-title">Distribució de les incidències</h2>
+
+<div class="grid">
+
+    <div class="chart-card">
+        <h3>Nivell d'urgència</h3>
+        <p>Distribució segons la prioritat de cada incidència</p>
+        <div class="chart-container"><canvas id="urgencia"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Impacte de les incidències</h3>
+        <p>Persones o àrees afectades</p>
+        <div class="chart-container"><canvas id="impacte"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Categoria dels equips</h3>
+        <p>Tipologia dels problemes reportats</p>
+        <div class="chart-container"><canvas id="categoria"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Sistemes operatius</h3>
+        <p>Distribució dels equips afectats</p>
+        <div class="chart-container"><canvas id="sistemes"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Evolució temporal</h2>
+
+<div class="grid">
+    <div class="chart-card full">
+        <h3>Evolució mensual</h3>
+        <p>Nombre d'incidències segons la data en què es van produir</p>
+        <div class="chart-container"><canvas id="mesos"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Incidències per dia de la setmana</h3>
+        <p>Identificació dels dies amb més activitat</p>
+        <div class="chart-container"><canvas id="setmana"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Top ubicacions</h3>
+        <p>Espais amb més incidències registrades</p>
+        <div class="chart-container"><canvas id="ubicacions"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Anàlisi de persones i coherència</h2>
+
+<div class="grid">
+    <div class="chart-card">
+        <h3>Usuaris amb més incidències</h3>
+        <p>Rànquing de notificacions enviades</p>
+        <div class="chart-container"><canvas id="usuaris"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Urgència per categoria</h3>
+        <p>Anàlisi creuada de la tipologia i la prioritat</p>
+        <div class="chart-container"><canvas id="creuada"></canvas></div>
+    </div>
+</div>
+
+<h2 class="section-title">Qualitat i validació de les dades</h2>
+
+<div class="grid">
+    <div class="chart-card">
+        <h3>Completitud dels camps</h3>
+        <p>Percentatge de registres que contenen cada camp</p>
+        <div class="chart-container"><canvas id="camps"></canvas></div>
+    </div>
+
+    <div class="chart-card">
+        <h3>Motius de descart</h3>
+        <p>Errors detectats durant la validació</p>
+        <div class="chart-container"><canvas id="motius"></canvas></div>
+    </div>
+</div>
+
+<footer class="footer">
+    <span>◈ Analytics Dashboard · TA04</span>
+    <span>Generat automàticament per analisi.py</span>
+</footer>
+
+</div>
+
+<script>
+const D = __DADES__;
+
+document.getElementById("total").textContent =
+    D.resum.total.toLocaleString("ca-ES");
+
+document.getElementById("valids").textContent =
+    D.resum.valids.toLocaleString("ca-ES");
+
+document.getElementById("descartats").textContent =
+    D.resum.descartats.toLocaleString("ca-ES");
+
+document.getElementById("qualitat").textContent =
+    D.resum.qualitat.toLocaleString("ca-ES") + "%";
+
+Chart.defaults.color = "#91a2bd";
+Chart.defaults.font.family = "Segoe UI, Arial";
+Chart.defaults.font.size = 11;
+
+const paleta = [
+    "#38bdf8","#6366f1","#22c55e","#fbbf24",
+    "#f87171","#c084fc","#2dd4bf","#fb923c"
+];
+
+const baseOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: {
+            labels: {usePointStyle:true, padding:18}
+        },
+        tooltip: {
+            backgroundColor:"#080e1b",
+            borderColor:"#263650",
+            borderWidth:1,
+            padding:12
+        }
+    }
+};
+
+function crear(id, type, labels, values, options={}) {
+    const ctx = document.getElementById(id);
+    if (!ctx) return;
+
+    new Chart(ctx, {
+        type,
+        data: {
+            labels,
+            datasets: [{
+                data: values,
+                backgroundColor: paleta,
+                borderColor: paleta,
+                borderWidth: 1,
+                borderRadius: type === "bar" ? 5 : 0,
+                hoverOffset: 7,
+                tension: .35,
+                fill: type === "line",
+                pointRadius: 4
+            }]
+        },
+        options: {
+            ...baseOptions,
+            ...options,
+            plugins: {
+                ...baseOptions.plugins,
+                ...(options.plugins || {})
+            }
+        }
+    });
+}
+
+crear("urgencia","doughnut",
+    D.urgencia.labels,D.urgencia.values,{
+    cutout:"68%"
+});
+
+crear("impacte","doughnut",
+    D.impacte.labels,D.impacte.values,{
+    cutout:"68%"
+});
+
+crear("categoria","bar",
+    D.categoria.labels,D.categoria.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("sistemes","doughnut",
+    D.sistemes.labels,D.sistemes.values,{
+    cutout:"68%"
+});
+
+crear("mesos","line",
+    D.mesos.labels,D.mesos.values,{
+    plugins:{legend:{display:false}},
+    scales:{
+        y:{beginAtZero:true,grid:{color:"#263650"}},
+        x:{grid:{display:false}}
+    }
+});
+
+crear("setmana","bar",
+    D.setmana.labels,D.setmana.values,{
+    plugins:{legend:{display:false}},
+    scales:{y:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("ubicacions","bar",
+    D.ubicacions.labels,D.ubicacions.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+crear("usuaris","bar",
+    D.usuaris.labels,D.usuaris.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+
+// Gràfic apilat: urgència segons categoria.
+new Chart(document.getElementById("creuada"), {
+    type:"bar",
+    data:{
+        labels:D.creuada.labels,
+        datasets:D.creuada.series.map((s,i)=>({
+            label:s.label,
+            data:s.values,
+            backgroundColor:paleta[i],
+            borderRadius:3
+        }))
+    },
+    options:{
+        ...baseOptions,
+        responsive:true,
+        maintainAspectRatio:false,
+        scales:{
+            x:{stacked:true,grid:{display:false}},
+            y:{stacked:true,beginAtZero:true,grid:{color:"#263650"}}
+        }
+    }
+});
+
+crear("camps","bar",
+    D.camps.labels,D.camps.values,{
+    indexAxis:"y",
+    plugins:{
+        legend:{display:false},
+        tooltip:{
+            callbacks:{
+                label:c=>c.raw.toLocaleString("ca-ES")+"%"
+            }
+        }
+    },
+    scales:{
+        x:{beginAtZero:true,max:100,grid:{color:"#263650"}}
+    }
+});
+
+crear("motius","bar",
+    D.motius.labels,D.motius.values,{
+    indexAxis:"y",
+    plugins:{legend:{display:false}},
+    scales:{x:{beginAtZero:true,grid:{color:"#263650"}}}
+});
+</script>
+</body>
+</html>
+"""
+
+    pagina = (
+        plantilla
+        .replace("__FITXER__", nom_fitxer)
+        .replace("__DATA__", data_generacio)
+        .replace("__DADES__", dades_json)
+    )
+
+    try:
+        with open(ruta_html, "w", encoding="utf-8") as f:
+            f.write(pagina)
+    except OSError as e:
+        raise ErrorAnalisi(
+            f"No s'ha pogut generar el dashboard web: {e}"
+        ) from e
+
+    # Obre el fitxer local al navegador predeterminat.
+    try:
+        webbrowser.open_new_tab(
+            "file://" + os.path.abspath(ruta_html).replace(os.sep, "/")
+            if os.name != "nt"
+            else os.path.abspath(ruta_html)
+        )
+    except Exception:
+        pass
+
+    return ruta_html
 
 
 def main(argv=None):
@@ -999,6 +1687,22 @@ def main(argv=None):
             pie += f"  {p.g.punt}  descartats desats a {os.path.basename(ruta)}"
         p.out(" " + p.c(pie, "gray"))
         p.out()
+
+         # Generar i obrir el dashboard web
+        if not args.no_web:
+            ruta_web = genera_informe_web(
+                valids,
+                descartats,
+                info,
+                S,
+                top=args.top,
+                anonim=args.anonimitza
+            )
+
+            p.out()
+            p.out(p.c("  ✓ Dashboard web generat correctament", "bgreen"))
+            p.out(p.c("  " + ruta_web, "gray"))
+
         return 0
 
     except ErrorAnalisi as e:
