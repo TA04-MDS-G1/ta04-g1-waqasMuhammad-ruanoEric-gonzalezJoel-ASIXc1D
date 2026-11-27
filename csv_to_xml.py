@@ -505,21 +505,21 @@ def _convertir(ruta_in, ruta_tmp, enc, delim, avisos):
                                 pos = len(etiquetas) + 1
                                 etiquetas.append(limpiar_etiqueta(f"campo_{pos}", usadas, pos))
 
-                    registro = ET.Element("registro")
+                    registro = ET.Element("incidencia")
                     for etiqueta, valor in zip(etiquetas, fila):
                         ET.SubElement(registro, etiqueta).text = limpiar_valor(valor, st)
                     ET.indent(registro, space="  ", level=1)
 
                     if registros == 0:
-                        salida.write("<?xml version='1.0' encoding='utf-8'?>\n<registros>\n")
+                        salida.write("<?xml version='1.0' encoding='utf-8'?>\n<incidencias>\n")
                     salida.write("  " + ET.tostring(registro, encoding="unicode") + "\n")
                     registros += 1
 
                 if registros == 0:
-                    salida.write("<?xml version='1.0' encoding='utf-8'?>\n<registros />\n")
+                    salida.write("<?xml version='1.0' encoding='utf-8'?>\n<incidencias />\n")
                     avisos.append("El CSV solo tiene cabecera, sin filas de datos: el XML no contiene registros.")
                 else:
-                    salida.write("</registros>\n")
+                    salida.write("</incidencias>\n")
 
             except csv.Error as e:
                 raise ConversionError(
@@ -558,7 +558,7 @@ def _verificar_xml(ruta_tmp, esperados):
 
     def fin(nombre):
         nonlocal cuenta
-        if nombre == "registro":
+        if nombre == "incidencia":
             cuenta += 1
 
     parser = expat.ParserCreate()
