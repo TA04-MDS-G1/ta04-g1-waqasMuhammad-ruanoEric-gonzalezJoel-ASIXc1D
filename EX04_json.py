@@ -21,7 +21,7 @@ import traceback
 import xml.etree.ElementTree as ET
 
 try:
-    from analisi import (
+    from EX03_analisi import (
         ErrorAnalisi,
         carrega_i_filtra,
         comprova_ruta_exportacio,
